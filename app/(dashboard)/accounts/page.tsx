@@ -652,11 +652,11 @@ export default function AccountsPage() {
     const root = document.querySelector<HTMLElement>(".inv-a4-print-only");
     if (!root) throw new Error("Invoice template not found.");
     await prepareInvoiceDocument(root);
-    root.style.setProperty("display", "block", "important");
+    root.classList.add("invoice-print-root");
   }
 
   function restoreInvPrintMode() {
-    document.querySelector<HTMLElement>(".inv-a4-print-only")?.style.removeProperty("display");
+    document.querySelector<HTMLElement>(".inv-a4-print-only")?.classList.remove("invoice-print-root");
   }
 
   async function deletePartyInvoice(inv: Invoice) {
