@@ -35,6 +35,18 @@
 .invoice-page-footer > span:last-child { white-space: nowrap; }
 .invoice-continuation { font-size: 10px; }
 @media print {
+  /* Start the dashboard on the same named page as its prepared sheets.
+     An earlier empty box can otherwise consume a default A4 page. */
+  html:has(.invoice-print-root .invoice-sheet) {
+    page: invoice-custom;
+    height: auto;
+  }
+  body:has(.invoice-print-root .invoice-sheet) {
+    display: block;
+    min-height: 0;
+  }
+  .min-h-screen:has(.invoice-print-root .invoice-sheet) { min-height: 0; }
+  .inv-a4-print-only.invoice-print-root { display: block !important; }
   .invoice-document { width: 148mm !important; max-width: none !important; }
   .invoice-source { display: none !important; }
   .invoice-sheet { page: invoice-custom; break-after: page; break-inside: avoid; margin: 0 !important; }
