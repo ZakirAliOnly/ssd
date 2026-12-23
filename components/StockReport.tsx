@@ -22,6 +22,21 @@ export function StockReport({ rows }: { rows: StockReportRow[] }) {
       </table>
     </div>}
     {rows.map(product => <section key={product.id} className="mt-6">
+      <h3 className="text-sm font-bold mb-2">Purchase orders — {product.name}</h3>
+      {product.purchases.length === 0 ? <p className="text-xs mb-4">No purchase orders dated in this period.</p> : <div className="overflow-x-auto mb-4">
+        <table className={DT.table}>
+          <thead><tr>{["PO number", "Order date", "Supplier", "Ordered qty", "Unit rate", "Line amount"].map((label, i) =>
+            <th key={label} scope="col" className={`${DT.thDense} ${i === 3 ? "text-center" : i > 3 ? "text-right" : "text-left"}`} style={DT.thStyle}>{label}</th>)}</tr></thead>
+          <tbody>{product.purchases.map(line => <tr key={line.id} className={DT.row}>
+            <td className={DT.tdDense}>{line.number}</td>
+            <td className={DT.tdDense}>{formatDate(line.date)}</td>
+            <td className={DT.tdDense}>{line.supplier}</td>
+            <td className={`${DT.tdDense} ${DT.cellMono} text-center`}>{line.qty} {line.unit}</td>
+            <td className={`${DT.tdDense} ${DT.cellMono} text-right`}>{formatCurrency(line.rate)}</td>
+            <td className={`${DT.tdDense} ${DT.cellMono} text-right`}>{formatCurrency(line.amount)}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
       <h3 className="text-sm font-bold mb-2">Sales invoices — {product.name}</h3>
       <p className="text-xs mb-3" style={{ color: "var(--gray-800)" }}>Original sales in the selected period. Unit price is before discounts; line amount includes line discounts. Returns and invoice-wide discounts are reflected in the stock summary above.</p>
       {!product.sales.length ? <p className="text-xs">No sales invoices in this period.</p> : <div className="overflow-x-auto">

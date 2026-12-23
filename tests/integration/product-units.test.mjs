@@ -72,11 +72,15 @@ describe('Distribution units through real API transactions',()=>{
   migrate('scripts/migration-v40-packaging-stock-constraints.sql');assert.equal(await qty(),8);
  });
  test('box purchases, packet and loose-piece sales reconcile FIFO and report costs',async()=>{
-  await convert('piece');await purchase(); assert.equal(await qty(),200);
+  await convert('piece');const po=await purchase(); assert.equal(await qty(),200);
   const invoice=await sell([{qty:1,unit:'packet',rate:90},{qty:3,unit:'piece',rate:10}]);assert.equal(await qty(),187);
   const items=await db.invoiceItem.findMany({where:{invoice_id:invoice.id},orderBy:{unit:'asc'}});
   assert.deepEqual(items.map(l=>Number(l.stock_deducted_qty)),[10,3]);
   const report=await stockReport(); assert.equal(report.received,200);assert.equal(report.sold,13);assert.equal(report.available,187);assert.equal(report.cost,130);assert.equal(report.revenue,120);assert.equal(report.warning,null);
+  assert.deepEqual(report.purchases, [{
+    id: po.items[0].id, number: po.po_number, date: '2026-10-01', supplier: po.supplier_name,
+    qty: 2, unit: 'box', rate: 1000, amount: 2000,
+  }]);
  });
  test('fractional pack quantities do not create false stock-report discrepancies',async()=>{
   await convert('piece',{pieces_per_packet:3});await purchase();const inv=await sell([{qty:1.3,unit:'packet'}]);const item=await db.invoiceItem.findFirstOrThrow({where:{invoice_id:inv.id}});

@@ -3,7 +3,12 @@ export interface StockReportSale {
   lineId?: string; invoiceId?: string; invoiceNumber?: string; customer?: string;
   unitPrice?: number; amount?: number; displayQty?: number; unit?: string;
 }
+export interface StockReportPurchase {
+  id: string; number: string; date: string; supplier: string;
+  qty: number; unit: string; rate: number; amount: number;
+}
 export interface StockReportProduct {
+  purchases?: StockReportPurchase[];
   baseUnit?: string; packaging?: { packaging_enabled?: boolean; base_unit?: string; pieces_per_packet?: number; packets_per_box?: number };
   description?: string | null;
   id: string; code: string; name: string; cost_price: number; category: string; created_at: string;
@@ -12,6 +17,7 @@ export interface StockReportProduct {
   returns?: { date: string; qty: number; restored: number; revenue: number }[];
 }
 export interface StockReportRow {
+  purchases: StockReportPurchase[];
   baseUnit?: string; packaging?: StockReportProduct["packaging"];
   description: string;
   sales: StockReportSale[];
@@ -74,7 +80,7 @@ export function buildStockReport(products: StockReportProduct[], from: string, t
     cost += Math.max(0, grossSold - costQty) * p.cost_price;
     cost -= returnedCost + Math.max(0, returnedQty - returnedCostQty) * p.cost_price;
     const revenue = money(sales.reduce((sum, s) => sum + s.revenue, 0) - periodReturns.reduce((sum, r) => sum + r.revenue, 0));
-    return { baseUnit: p.baseUnit, packaging: p.packaging, sales: [...sales].sort((a, b) => a.date.localeCompare(b.date)), id: p.id, code: p.code, name: p.name, description: p.description ?? "", category: p.category,
+    return { purchases: p.purchases ?? [], baseUnit: p.baseUnit, packaging: p.packaging, sales: [...sales].sort((a, b) => a.date.localeCompare(b.date)), id: p.id, code: p.code, name: p.name, description: p.description ?? "", category: p.category,
       opening: incomplete ? null : money(opening), received: money(received), sold: money(sold),
       available: incomplete ? null : money(opening + received - consumed + restored),
       costPrice: p.cost_price, revenue, cost: money(cost), profit: money(revenue - cost),
