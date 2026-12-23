@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { COOKIE_NAME, verifyToken } from "@/lib/auth";
 import { canAccessPath } from "@/lib/moduleAccess";
 import { roundQuantity } from "@/lib/inventory";
-import { buildStockReport } from "@/lib/stockReport";
+import { buildStockReport, type StockReportPurchase } from "@/lib/stockReport";
 import { invoiceUnitRate } from "@/lib/invoicePricing";
 import { invoiceLineRevenues } from "@/lib/invoiceReturns";
 
@@ -24,15 +24,38 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Select a valid date range and product." }, { status: 400 });
   }
   try {
-    const products = await prisma.$transaction(tx => tx.product.findMany({
-      where: { is_active: true, ...(product === "all" ? {} : { id: product }),
-        ...(category === "all" ? {} : { category_id: category === "uncategorized" ? null : category }) }, orderBy: { name: "asc" },
-      include: { category: true,
-        stock_batches: { include: { purchase_item: true, supplier_returns: { include: { supplier_return: { select: { return_date: true, reversed_at: true } } } }, allocations: { include: { invoice: { select: { invoice_date: true } }, returns: { include: { return_item: { include: { invoice_return: { select: { return_date: true, reversed_at: true } } } } } } } } } },
-        invoice_items: { include: { invoice: { include: { items: true } } } },
-        return_items: { include: { invoice_item: true, invoice_return: { select: { return_date: true, reversed_at: true } } } },
-      },
-    }), { isolationLevel: "RepeatableRead" });
+    const { products, purchaseItems } = await prisma.$transaction(async tx => {
+      const products = await tx.product.findMany({
+        where: { is_active: true, ...(product === "all" ? {} : { id: product }),
+          ...(category === "all" ? {} : { category_id: category === "uncategorized" ? null : category }) }, orderBy: { name: "asc" },
+        include: { category: true,
+          stock_batches: { include: { purchase_item: true, supplier_returns: { include: { supplier_return: { select: { return_date: true, reversed_at: true } } } }, allocations: { include: { invoice: { select: { invoice_date: true } }, returns: { include: { return_item: { include: { invoice_return: { select: { return_date: true, reversed_at: true } } } } } } } } } },
+          invoice_items: { include: { invoice: { include: { items: true } } } },
+          return_items: { include: { invoice_item: true, invoice_return: { select: { return_date: true, reversed_at: true } } } },
+        },
+      });
+      const purchaseItems = await tx.purchaseOrderItem.findMany({
+        where: {
+          product_id: { in: products.map(p => p.id) },
+          purchase_order: { order_date: { gte: new Date(from), lte: new Date(to) } },
+        },
+        select: { id: true, product_id: true, qty: true, unit: true, rate: true, amount: true,
+          purchase_order: { select: { po_number: true, order_date: true, supplier_name: true } } },
+        orderBy: [{ purchase_order: { order_date: "asc" } }, { purchase_order: { po_number: "asc" } }, { id: "asc" }],
+      });
+      return { products, purchaseItems };
+    }, { isolationLevel: "RepeatableRead" });
+    const purchasesByProduct = new Map<string, StockReportPurchase[]>();
+    for (const item of purchaseItems) {
+      if (!item.product_id) continue;
+      const lines = purchasesByProduct.get(item.product_id) ?? [];
+      lines.push({
+        id: item.id, number: item.purchase_order.po_number, date: item.purchase_order.order_date.toISOString().slice(0, 10),
+        supplier: item.purchase_order.supplier_name, qty: Number(item.qty), unit: item.unit,
+        rate: Number(item.rate), amount: Number(item.amount),
+      });
+      purchasesByProduct.set(item.product_id, lines);
+    }
     const rows = buildStockReport(products.map(p => ({
       id: p.id, code: p.code, name: p.name, description: p.description, category: p.category?.name ?? "Uncategorized",
       baseUnit: p.packaging_enabled ? p.base_unit : "Unit", packaging: { packaging_enabled: p.packaging_enabled, base_unit: p.base_unit, pieces_per_packet: p.pieces_per_packet, packets_per_box: p.packets_per_box },
@@ -44,6 +67,7 @@ export async function GET(request: NextRequest) {
           cost: b.unit_cost != null ? Number(b.unit_cost) : b.purchase_item && Number(b.purchase_item.qty) > 0 ? Number(b.purchase_item.amount) / (Number(b.purchase_item.qty) * Number(b.purchase_item.unit_factor)) : null,
           returns: a.returns.flatMap(r => [{ qty: Number(r.qty), date: r.return_item.invoice_return.return_date.toISOString().slice(0, 10) }, ...(r.return_item.invoice_return.reversed_at ? [{ qty: -Number(r.qty), date: r.return_item.invoice_return.reversed_at.toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" }) }] : [])]) })),
       })),
+      purchases: purchasesByProduct.get(p.id),
       sales: p.invoice_items.flatMap(line => {
         if (!line.invoice) return [];
         const revenue = invoiceLineRevenues(line.invoice.items, line.invoice.discount_amount).get(line.id) ?? 0;
